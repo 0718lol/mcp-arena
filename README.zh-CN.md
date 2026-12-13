@@ -4,6 +4,8 @@
 
 [**在线交互式榜单与 Trace 回放台**](https://0718lol.github.io/mcp-arena/) · [English](README.md) · [简体中文](README.zh-CN.md) · [架构设计 RFC](docs/RFC.md) · [贡献指南](CONTRIBUTING.md)
 
+![mcp-arena 实测与点击回放失败 Trace 演示](docs/assets/demo.gif)
+
 ---
 
 ### 为什么做 `mcp-arena`？

@@ -10,6 +10,8 @@
 
 [**Live Interactive Leaderboard & Trace Replayer**](https://0718lol.github.io/mcp-arena/) · [English](README.md) · [简体中文](README.zh-CN.md) · [Architecture RFC](docs/RFC.md) · [Contributing](CONTRIBUTING.md)
 
+![mcp-arena live CLI & Click-to-Replay Failure Trace Demo](docs/assets/demo.gif)
+
 ---
 
 ### Why `mcp-arena`?
