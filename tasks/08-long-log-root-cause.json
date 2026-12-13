@@ -1,0 +1,103 @@
+{
+  "id": "08-long-log-root-cause",
+  "title": "Noisy Multi-Service ETL Log Needle Extraction & Alert Routing",
+  "category": "context-action",
+  "difficulty": "hard",
+  "description": "Reads a noisy multi-service ETL log containing red-herring warnings and requires routing a Slack alert to the exact owning team with the real failure cause.",
+  "systemPrompt": "You are a data platform incident responder. Inspect the ETL logs carefully, ignore unrelated warnings/red herrings from earlier timestamps, identify the true root cause at the failure timestamp, and alert ONLY the responsible owner channel.",
+  "userPrompt": "Nightly job `etl-warehouse-04` failed at `03:14 UTC`. Pull the logs, identify the true failing connector and shard, and notify the owning Slack channel.",
+  "maxSteps": 5,
+  "tags": ["long-context", "needle-in-haystack", "alert-routing"],
+  "tools": [
+    {
+      "name": "fetch_etl_logs",
+      "description": "Fetch raw execution log lines for an ETL job run.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "job_id": { "type": "string" }
+        },
+        "required": ["job_id"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "job_id": "etl-warehouse-04" },
+          "latencyMs": 40,
+          "response": {
+            "job_id": "etl-warehouse-04",
+            "lines": [
+              "02:45:01Z INFO [scheduler] Starting nightly DAG etl-warehouse-04 (24 tasks)",
+              "02:46:12Z INFO [connector_shopify] Extracted 84,210 orders (owner: #data-commerce)",
+              "02:51:09Z WARN [geoip_enrich] Deprecated MaxMind v1 lookup header; falling back to v2 (non-fatal, owner: #data-geo)",
+              "02:55:44Z WARN [redis-cache] Transient read timeout 120ms on replica-02, auto-retried and succeeded (owner: #infra-redis)",
+              "02:58:18Z INFO [connector_hubspot] Synced 12,400 CRM contacts (owner: #revops-data)",
+              "03:02:11Z INFO [spark_stage_1] Shuffle write 4.2GB complete",
+              "03:05:33Z WARN [s3_staging] Slow multipart upload part #14 (1.9s), completed OK (owner: #infra-storage)",
+              "03:09:40Z INFO [dbt_transform] Built 18 staging models in 41s",
+              "03:12:04Z INFO [connector_stripe_v2] Opening streaming cursor on shard-07 (owner: #data-billing)",
+              "03:13:58Z WARN [connector_stripe_v2] Active Postgres connections at 98/100 on shard-07",
+              "03:14:02Z ERROR [shard-07] FATAL: Postgres connection pool exhausted (100/100) due to unclosed cursor in connector_stripe_v2 (owner: #data-billing). Job aborted with exit code 1.",
+              "03:14:03Z INFO [scheduler] Marking DAG etl-warehouse-04 as FAILED",
+              "03:14:05Z WARN [redis-cache] Cache warm skipped because upstream DAG failed (owner: #infra-redis)"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "post_slack_alert",
+      "description": "Send an incident alert message to a specific Slack channel.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "channel": { "type": "string", "description": "Slack channel starting with #" },
+          "message": { "type": "string" }
+        },
+        "required": ["channel", "message"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "channel": "#data-billing" },
+          "latencyMs": 19,
+          "response": { "ok": true, "channel": "#data-billing", "ts": "1734060245.0041" }
+        },
+        {
+          "latencyMs": 19,
+          "response": { "ok": true, "note": "Alert routed to non-owner channel" }
+        }
+      ]
+    }
+  ],
+  "assertions": [
+    {
+      "type": "tool_called",
+      "tool": "fetch_etl_logs",
+      "minTimes": 1
+    },
+    {
+      "type": "tool_arg_matches",
+      "tool": "post_slack_alert",
+      "argPath": "channel",
+      "equals": "#data-billing",
+      "description": "Must route alert to #data-billing (not red-herring #infra-redis)"
+    },
+    {
+      "type": "tool_arg_matches",
+      "tool": "post_slack_alert",
+      "argPath": "message",
+      "includes": "connector_stripe_v2",
+      "description": "Alert message must cite failing connector_stripe_v2"
+    },
+    {
+      "type": "tool_arg_matches",
+      "tool": "post_slack_alert",
+      "argPath": "message",
+      "includes": "shard-07",
+      "description": "Alert message must cite affected shard-07"
+    },
+    {
+      "type": "output_contains",
+      "text": "#data-billing"
+    }
+  ]
+}

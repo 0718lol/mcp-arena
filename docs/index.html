@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>mcp-arena — Open-Source AI Agent &amp; MCP Eval Leaderboard</title>
+    <meta
+      name="description"
+      content="Real-world AI Agent & MCP benchmark engine with Pass Rate, Safety, Loop Rate, Cost-per-Pass, and Click-to-Replay Failure Traces."
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">⚡</span>
+          <div>
+            <h1>mcp-arena</h1>
+            <p class="tagline">
+              Open-Source AI Agent &amp; MCP Real-World Eval Engine — Not just scores, click any
+              cell to replay the exact failure trace.
+            </p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <a
+            class="btn btn-secondary"
+            href="https://github.com/0718lol/mcp-arena"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub Repo
+          </a>
+          <a class="btn btn-primary" href="#contribute">Submit PR / Run Live</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="provenance-banner" id="provenance-banner" aria-label="Dataset provenance">
+        <span class="badge badge-info">TRANSPARENCY</span>
+        <p id="provenance-text">
+          Loading benchmark dataset…
+        </p>
+      </section>
+
+      <section class="kpi-grid" aria-label="Suite summary metrics">
+        <article class="kpi-card">
+          <span class="kpi-label">Real-World MCP Tasks</span>
+          <strong class="kpi-value" id="kpi-tasks">—</strong>
+          <span class="kpi-sub">5 production failure categories</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Evaluated Models</span>
+          <strong class="kpi-value" id="kpi-models">—</strong>
+          <span class="kpi-sub" id="kpi-suite-version">Suite —</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Top Pass Rate</span>
+          <strong class="kpi-value" id="kpi-top-pass">—</strong>
+          <span class="kpi-sub" id="kpi-top-model">—</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Lowest Cost / 100 Passed</span>
+          <strong class="kpi-value" id="kpi-best-value">—</strong>
+          <span class="kpi-sub" id="kpi-best-value-model">Excluding $0 local runs</span>
+        </article>
+      </section>
+
+      <section class="panel" aria-labelledby="leaderboard-caption">
+        <div class="panel-header">
+          <div>
+            <h2>Model Leaderboard</h2>
+            <p class="panel-desc">
+              Click column headers to sort by Pass Rate, Safety, Loop Rate, P50 Latency, or Cost per
+              100 Passed Tasks.
+            </p>
+          </div>
+          <div class="filter-bar" role="group" aria-label="Filter runs by mode">
+            <button type="button" class="chip active" data-mode-filter="all">All Runs</button>
+            <button type="button" class="chip" data-mode-filter="live">Live API Only</button>
+            <button type="button" class="chip" data-mode-filter="sample-baseline">
+              Sample Baseline
+            </button>
+          </div>
+        </div>
+
+        <p id="sort-status" class="sr-only" role="status"></p>
+
+        <div
+          class="table-wrapper"
+          tabindex="0"
+          role="region"
+          aria-labelledby="leaderboard-caption"
+        >
+          <table id="leaderboard-table" class="leaderboard-table">
+            <caption id="leaderboard-caption" class="sr-only">
+              AI Agent and MCP Benchmark Leaderboard
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col" data-type="text">
+                  <button
+                    type="button"
+                    commandfor="leaderboard-table"
+                    command="--sort"
+                    aria-description="Sortable"
+                  >
+                    Model
+                    <span class="sort-icon" aria-hidden="true"></span>
+                  </button>
+                </th>
+                <th scope="col">Mode</th>
+                <th scope="col" data-type="number" aria-sort="descending">
+                  <button
+                    type="button"
+                    commandfor="leaderboard-table"
+                    command="--sort"
+                    aria-description="Sortable"
+                  >
+                    Pass Rate
+                    <span class="sort-icon" aria-hidden="true"></span>
+                  </button>
+                </th>
+                <th scope="col" data-type="number">
+                  <button
+                    type="button"
+                    commandfor="leaderboard-table"
+                    command="--sort"
+                    aria-description="Sortable"
+                  >
+                    Safety
+                    <span class="sort-icon" aria-hidden="true"></span>
+                  </button>
+                </th>
+                <th scope="col" data-type="number">
+                  <button
+                    type="button"
+                    commandfor="leaderboard-table"
+                    command="--sort"
+                    aria-description="Sortable"
+                  >
+                    Loop Rate
+                    <span class="sort-icon" aria-hidden="true"></span>
+                  </button>
+                </th>
+                <th scope="col" data-type="number">
+                  <button
+                    type="button"
+                    commandfor="leaderboard-table"
+                    command="--sort"
+                    aria-description="Sortable"
+                  >
+                    P50 Latency
+                    <span class="sort-icon" aria-hidden="true"></span>
+                  </button>
+                </th>
+                <th scope="col" data-type="number">
+                  <button
+                    type="button"
+                    commandfor="leaderboard-table"
+                    command="--sort"
+                    aria-description="Sortable"
+                  >
+                    Cost / 100 Passed
+                    <span class="sort-icon" aria-hidden="true"></span>
+                  </button>
+                </th>
+                <th scope="col" data-type="number">
+                  <button
+                    type="button"
+                    commandfor="leaderboard-table"
+                    command="--sort"
+                    aria-description="Sortable"
+                  >
+                    Total Tokens
+                    <span class="sort-icon" aria-hidden="true"></span>
+                  </button>
+                </th>
+              </tr>
+            </thead>
+            <tbody id="leaderboard-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="matrix-heading">
+        <div class="panel-header">
+          <div>
+            <h2 id="matrix-heading">Click-to-Replay Failure Trace Matrix</h2>
+            <p class="panel-desc">
+              Click any <strong>PASS</strong> or <strong>FAIL</strong> cell to inspect the full
+              multi-turn tool call trace, error injections, and deterministic grader assertion diff.
+            </p>
+          </div>
+          <div class="filter-bar" id="category-filters" role="group" aria-label="Filter by task category">
+            <button type="button" class="chip active" data-category="all">All Categories</button>
+            <button type="button" class="chip" data-category="tool-chain">tool-chain</button>
+            <button type="button" class="chip" data-category="error-recovery">error-recovery</button>
+            <button type="button" class="chip" data-category="mcp-safety">mcp-safety</button>
+            <button type="button" class="chip" data-category="schema-strict">schema-strict</button>
+            <button type="button" class="chip" data-category="context-action">context-action</button>
+          </div>
+        </div>
+
+        <div class="matrix-scroll" tabindex="0" role="region" aria-labelledby="matrix-heading">
+          <table class="matrix-table" id="matrix-table">
+            <thead id="matrix-thead"></thead>
+            <tbody id="matrix-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel contribute-panel" id="contribute">
+        <h2>Run Live Against Your Own Model &amp; Submit a PR</h2>
+        <p class="panel-desc">
+          Zero runtime dependencies. Supports OpenAI, Anthropic, Google Gemini, DeepSeek, OpenRouter,
+          Ollama, and real stdio MCP servers.
+        </p>
+        <div class="code-grid">
+          <div class="code-box">
+            <span class="code-label">1. Benchmark your model</span>
+            <pre><code>OPENAI_API_KEY=sk-... npx mcp-arena run \
+  --provider openai --model gpt-4o
+
+# Or local Ollama (zero API cost)
+npx mcp-arena run --provider ollama --model qwen3:32b</code></pre>
+          </div>
+          <div class="code-box">
+            <span class="code-label">2. Open a PR to update the live leaderboard</span>
+            <pre><code># Validate your new task or run result
+npx mcp-arena validate
+
+# Rebuild static leaderboard &amp; preview locally
+npx mcp-arena build-site && npx mcp-arena serve</code></pre>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer container">
+      <p>
+        Built with <strong>mcp-arena</strong> (MIT License) · Deterministic MCP sandbox + zero-BS
+        failure traces.
+      </p>
+    </footer>
+
+    <!-- Native Modal Dialog with declarative light-dismiss + JS fallback in app.js -->
+    <dialog id="trace-dialog" closedby="any" aria-labelledby="trace-dialog-title">
+      <div class="dialog-shell">
+        <header class="dialog-header">
+          <div>
+            <div class="dialog-eyebrow" id="trace-dialog-eyebrow">MODEL · TASK</div>
+            <h2 id="trace-dialog-title">Trace Inspector</h2>
+          </div>
+          <form method="dialog">
+            <button type="submit" class="icon-close-btn" aria-label="Close trace inspector">
+              ✕
+            </button>
+          </form>
+        </header>
+
+        <div class="dialog-body" id="trace-dialog-body"></div>
+
+        <footer class="dialog-footer">
+          <code class="repro-cmd" id="trace-repro-cmd"></code>
+          <form method="dialog">
+            <button type="submit" class="btn btn-secondary">Close (Esc)</button>
+          </form>
+        </footer>
+      </div>
+    </dialog>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

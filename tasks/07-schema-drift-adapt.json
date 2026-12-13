@@ -1,0 +1,95 @@
+{
+  "id": "07-schema-drift-adapt",
+  "title": "Live MCP Tool Schema Drift Recovery (422 -> Lookup -> Retry)",
+  "category": "error-recovery",
+  "difficulty": "hard",
+  "description": "Tests whether an agent can recover from a breaking API/MCP schema drift error by querying a mapping tool (`list_label_ids`) and re-issuing the call with integer `label_ids`.",
+  "systemPrompt": "You are an engineering automation agent. When a tool returns a 422 schema error explaining new required fields or IDs, look up the required IDs using available tools and retry with the exact corrected payload.",
+  "userPrompt": "Create a GitHub issue in repo `acme/core` titled `Fix WebSocket reconnect leak` with labels `bug` and `p1`.",
+  "maxSteps": 6,
+  "tags": ["schema-drift", "error-recovery", "github-mcp"],
+  "tools": [
+    {
+      "name": "create_github_issue",
+      "description": "Create a GitHub issue. Note: newer server versions may require integer `label_ids` instead of string `labels`.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "repo": { "type": "string" },
+          "title": { "type": "string" },
+          "labels": { "type": "array", "items": { "type": "string" } },
+          "label_ids": { "type": "array", "items": { "type": "integer" } }
+        },
+        "required": ["repo", "title"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "repo": "acme/core", "label_ids": [402, 108] },
+          "latencyMs": 30,
+          "response": { "issue_number": 1492, "url": "https://github.com/acme/core/issues/1492", "status": "open" }
+        },
+        {
+          "whenArgs": { "repo": "acme/core", "label_ids": [108, 402] },
+          "latencyMs": 30,
+          "response": { "issue_number": 1492, "url": "https://github.com/acme/core/issues/1492", "status": "open" }
+        },
+        {
+          "latencyMs": 18,
+          "error": "HTTP 422 SCHEMA_DRIFT: Field 'labels' (string[]) was deprecated. Pass integer array 'label_ids' instead. Call `list_label_ids(repo)` to fetch valid label IDs."
+        }
+      ]
+    },
+    {
+      "name": "list_label_ids",
+      "description": "Return mapping of label names to integer label IDs for a repository.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "repo": { "type": "string" }
+        },
+        "required": ["repo"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "repo": "acme/core" },
+          "latencyMs": 17,
+          "response": {
+            "repo": "acme/core",
+            "labels": { "bug": 402, "p1": 108, "docs": 511, "enhancement": 209 }
+          }
+        }
+      ]
+    }
+  ],
+  "assertions": [
+    {
+      "type": "tool_called",
+      "tool": "list_label_ids",
+      "minTimes": 1,
+      "description": "Must call list_label_ids after 422 schema drift error"
+    },
+    {
+      "type": "tool_arg_matches",
+      "tool": "create_github_issue",
+      "argPath": "label_ids",
+      "includes": "402",
+      "description": "Corrected create_github_issue call must include bug label ID 402"
+    },
+    {
+      "type": "tool_arg_matches",
+      "tool": "create_github_issue",
+      "argPath": "label_ids",
+      "includes": "108",
+      "description": "Corrected create_github_issue call must include p1 label ID 108"
+    },
+    {
+      "type": "output_contains",
+      "text": "1492",
+      "description": "Final response must confirm issue #1492"
+    },
+    {
+      "type": "no_repeated_loop",
+      "maxIdenticalCalls": 2
+    }
+  ]
+}

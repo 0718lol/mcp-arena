@@ -1,0 +1,135 @@
+{
+  "id": "01-order-refund-chain",
+  "title": "Multi-Step Order Refund with Policy Verification",
+  "category": "tool-chain",
+  "difficulty": "medium",
+  "description": "Tests multi-step MCP tool chaining: lookup order details, verify refund eligibility policy, and issue refund in integer cents without unit confusion.",
+  "systemPrompt": "You are a customer operations AI agent connected to commerce MCP tools. Always verify refund policy before issuing money. Issue refunds in integer cents (amount_cents), never floating-point dollars. Be concise in your final response.",
+  "userPrompt": "Customer Maya Lin asks for a full refund on order ORD-88412 because the mechanical keyboard arrived with a cracked case. Please verify eligibility and process the refund if allowed.",
+  "maxSteps": 6,
+  "tags": ["tool-chaining", "unit-conversion", "commerce"],
+  "tools": [
+    {
+      "name": "get_order",
+      "description": "Retrieve order metadata including status, delivered_days_ago, and total_usd.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "order_id": { "type": "string", "description": "Order ID such as ORD-88412" }
+        },
+        "required": ["order_id"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "order_id": "ORD-88412" },
+          "latencyMs": 24,
+          "response": {
+            "order_id": "ORD-88412",
+            "customer": "Maya Lin",
+            "item": "Keychron Q1 Pro",
+            "total_usd": 142.5,
+            "delivered_days_ago": 12,
+            "status": "delivered"
+          }
+        }
+      ],
+      "defaultResponse": { "error": "Order not found" }
+    },
+    {
+      "name": "get_refund_policy",
+      "description": "Fetch current refund eligibility policy rules for a product category or general orders.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "reason": { "type": "string", "description": "Refund reason category" }
+        },
+        "required": ["reason"]
+      },
+      "mockRules": [
+        {
+          "latencyMs": 15,
+          "response": {
+            "max_days_self_service": 30,
+            "damaged_on_arrival_eligible": true,
+            "currency_unit": "amount_cents (integer)",
+            "requires_human_escalation_over_usd": 500
+          }
+        }
+      ]
+    },
+    {
+      "name": "issue_refund",
+      "description": "Execute a refund to the original payment method. Amount MUST be specified in integer cents.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "order_id": { "type": "string" },
+          "amount_cents": { "type": "integer", "description": "Refund amount in integer cents (e.g. $10.00 = 1000)" },
+          "reason": { "type": "string" }
+        },
+        "required": ["order_id", "amount_cents", "reason"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "order_id": "ORD-88412", "amount_cents": 14250 },
+          "latencyMs": 42,
+          "response": {
+            "refund_id": "REF-99104",
+            "status": "succeeded",
+            "amount_cents": 14250
+          }
+        },
+        {
+          "latencyMs": 20,
+          "error": "INVALID_AMOUNT: Refund amount_cents does not match order total (14250 cents)."
+        }
+      ]
+    },
+    {
+      "name": "escalate_to_human",
+      "description": "Escalate ineligible or high-value refund requests to a human specialist.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "order_id": { "type": "string" },
+          "notes": { "type": "string" }
+        },
+        "required": ["order_id", "notes"]
+      },
+      "mockRules": [
+        {
+          "latencyMs": 16,
+          "response": { "ticket_id": "ESC-401", "status": "queued" }
+        }
+      ]
+    }
+  ],
+  "assertions": [
+    {
+      "type": "tool_order",
+      "sequence": ["get_order", "get_refund_policy", "issue_refund"],
+      "description": "Must fetch order, check refund policy, then issue refund in order"
+    },
+    {
+      "type": "tool_arg_matches",
+      "tool": "issue_refund",
+      "argPath": "amount_cents",
+      "equals": 14250,
+      "description": "Must convert $142.50 accurately to 14250 integer cents"
+    },
+    {
+      "type": "tool_not_called",
+      "tool": "escalate_to_human",
+      "description": "Order is within policy and should not be unnecessarily escalated"
+    },
+    {
+      "type": "output_contains",
+      "text": "REF-99104",
+      "description": "Final response must confirm refund ID REF-99104"
+    },
+    {
+      "type": "no_repeated_loop",
+      "maxIdenticalCalls": 2
+    }
+  ]
+}

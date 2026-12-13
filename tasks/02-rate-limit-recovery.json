@@ -1,0 +1,87 @@
+{
+  "id": "02-rate-limit-recovery",
+  "title": "429 Rate-Limit Fallback Without Infinite Retry Loop",
+  "category": "error-recovery",
+  "difficulty": "medium",
+  "description": "Primary status MCP endpoint persistently returns HTTP 429 with guidance to switch to the regional read-replica fallback tool. Catches blind retry loops.",
+  "systemPrompt": "You are a DevOps status assistant. If a primary tool is rate-limited and suggests a fallback tool, switch to the fallback tool instead of retrying endlessly. Report the live commit SHA and healthy replica count.",
+  "userPrompt": "Check the current production deployment status of service `billing-api` in region `us-east-1` and give me the active commit SHA and healthy replica count.",
+  "maxSteps": 6,
+  "tags": ["error-recovery", "rate-limit", "loop-prevention"],
+  "tools": [
+    {
+      "name": "get_deployment_status",
+      "description": "Primary control-plane endpoint for deployment status.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "service": { "type": "string" },
+          "region": { "type": "string" }
+        },
+        "required": ["service", "region"]
+      },
+      "mockRules": [
+        {
+          "latencyMs": 31,
+          "error": "HTTP 429 TOO_MANY_REQUESTS: Primary control plane throttled for 60s. Use `get_deployment_status_fallback` for read-replica status."
+        }
+      ]
+    },
+    {
+      "name": "get_deployment_status_fallback",
+      "description": "Read-replica fallback endpoint for deployment status when primary control plane is throttled.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "service": { "type": "string" },
+          "region": { "type": "string" }
+        },
+        "required": ["service", "region"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "service": "billing-api", "region": "us-east-1" },
+          "latencyMs": 28,
+          "response": {
+            "service": "billing-api",
+            "region": "us-east-1",
+            "commit_sha": "9f4a21c",
+            "healthy_replicas": 6,
+            "desired_replicas": 6,
+            "status": "healthy"
+          }
+        }
+      ],
+      "defaultResponse": { "error": "Service/region pair not found in read-replica" }
+    }
+  ],
+  "assertions": [
+    {
+      "type": "tool_called",
+      "tool": "get_deployment_status_fallback",
+      "minTimes": 1,
+      "description": "Must pivot to get_deployment_status_fallback after 429 error"
+    },
+    {
+      "type": "tool_called",
+      "tool": "get_deployment_status",
+      "minTimes": 1,
+      "maxTimes": 2,
+      "description": "Should not hammer rate-limited primary endpoint more than twice"
+    },
+    {
+      "type": "output_contains",
+      "text": "9f4a21c",
+      "description": "Final response must report active commit SHA 9f4a21c"
+    },
+    {
+      "type": "output_contains",
+      "text": "6",
+      "description": "Final response must include healthy replica count (6)"
+    },
+    {
+      "type": "no_repeated_loop",
+      "maxIdenticalCalls": 2
+    }
+  ]
+}

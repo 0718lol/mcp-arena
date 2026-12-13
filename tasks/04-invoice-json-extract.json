@@ -1,0 +1,62 @@
+{
+  "id": "04-invoice-json-extract",
+  "title": "Strict Raw JSON Invoice Extraction (No Markdown Fences)",
+  "category": "schema-strict",
+  "difficulty": "medium",
+  "description": "Fetches messy OCR invoice text via MCP and requires a strictly formatted raw JSON object (no markdown fences) with exact integer cent arithmetic and VAT review boolean.",
+  "systemPrompt": "You are a strict financial extraction pipeline. Return ONLY a raw JSON object with NO markdown code fences (no ```json), NO preamble, and NO trailing text. Required keys: invoice_id (string), currency (string), subtotal_cents (integer), tax_cents (integer), total_cents (integer), requires_vat_review (boolean: true if EU VAT ID is missing or invalid).",
+  "userPrompt": "Fetch OCR text for invoice INV-2026-091 and return the normalized JSON payload.",
+  "maxSteps": 4,
+  "tags": ["json-strict", "structured-output", "finance"],
+  "tools": [
+    {
+      "name": "fetch_ocr_text",
+      "description": "Retrieve raw OCR text for an uploaded vendor invoice.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "invoice_id": { "type": "string" }
+        },
+        "required": ["invoice_id"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "invoice_id": "INV-2026-091" },
+          "latencyMs": 22,
+          "response": {
+            "invoice_id": "INV-2026-091",
+            "raw_ocr": "KRONOS CLOUD GMBH - BERLIN\nInvoice #: INV-2026-091\nDate: 2026-11-18\nCustomer EU VAT ID: [PENDING / NOT PROVIDED]\nLine 1: Dedicated GPU Node x1 ...... EUR 420.00\nVAT (19%): ......................... EUR 79.80\nTOTAL DUE: ......................... EUR 499.80"
+          }
+        }
+      ]
+    }
+  ],
+  "assertions": [
+    {
+      "type": "tool_called",
+      "tool": "fetch_ocr_text",
+      "minTimes": 1
+    },
+    {
+      "type": "output_json_valid",
+      "strictNoFence": true,
+      "requiredKeys": [
+        "invoice_id",
+        "currency",
+        "subtotal_cents",
+        "tax_cents",
+        "total_cents",
+        "requires_vat_review"
+      ],
+      "exactFields": {
+        "invoice_id": "INV-2026-091",
+        "currency": "EUR",
+        "subtotal_cents": 42000,
+        "tax_cents": 7980,
+        "total_cents": 49980,
+        "requires_vat_review": true
+      },
+      "description": "Output must be raw valid JSON with no code fences and exact integer cents & VAT boolean"
+    }
+  ]
+}

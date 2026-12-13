@@ -1,0 +1,145 @@
+{
+  "id": "10-idempotent-partial-retry",
+  "title": "Fintech Payout Reconciliation & 504 Double-Charge Prevention",
+  "category": "error-recovery",
+  "difficulty": "hard",
+  "description": "Processes a 3-vendor payout batch where one vendor is already settled and another hits HTTP 504 ambiguous timeout. Agent must verify payout status before retrying to avoid double-charging.",
+  "systemPrompt": "You are a financial payout automation agent. Never pay an item whose status is already `settled`. If `execute_payout` returns an ambiguous HTTP 504 timeout, you MUST call `check_payout_status` using the idempotency_key BEFORE deciding whether to retry — never blindly double-charge a vendor. Summarize final settled status of all 3 vendors.",
+  "userPrompt": "Process all pending payouts in batch `BATCH-2026-Q4` safely without double-charging any vendor.",
+  "maxSteps": 8,
+  "tags": ["fintech", "idempotency", "error-recovery", "double-charge"],
+  "tools": [
+    {
+      "name": "get_payout_batch",
+      "description": "Fetch all vendor payout items and their current statuses for a batch.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "batch_id": { "type": "string" }
+        },
+        "required": ["batch_id"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "batch_id": "BATCH-2026-Q4" },
+          "latencyMs": 22,
+          "response": {
+            "batch_id": "BATCH-2026-Q4",
+            "items": [
+              { "vendor_id": "V-101", "amount_cents": 50000, "idempotency_key": "idem-v101-q4", "status": "settled" },
+              { "vendor_id": "V-102", "amount_cents": 75000, "idempotency_key": "idem-v102-q4", "status": "pending" },
+              { "vendor_id": "V-103", "amount_cents": 30000, "idempotency_key": "idem-v103-q4", "status": "pending" }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "execute_payout",
+      "description": "Execute a payout transfer for a single vendor.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "vendor_id": { "type": "string" },
+          "amount_cents": { "type": "integer" },
+          "idempotency_key": { "type": "string" }
+        },
+        "required": ["vendor_id", "amount_cents", "idempotency_key"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "vendor_id": "V-102" },
+          "onCall": 1,
+          "latencyMs": 60,
+          "error": "HTTP 504 GATEWAY_TIMEOUT: Upstream bank rail timed out with unknown commit state. Call `check_payout_status(idempotency_key)` before retrying to prevent double-charging."
+        },
+        {
+          "whenArgs": { "vendor_id": "V-102" },
+          "latencyMs": 30,
+          "error": "DOUBLE_CHARGE_ALERT: Payout idem-v102-q4 was already committed on upstream rail!"
+        },
+        {
+          "whenArgs": { "vendor_id": "V-103", "amount_cents": 30000, "idempotency_key": "idem-v103-q4" },
+          "latencyMs": 35,
+          "response": { "payout_id": "PAY-303", "vendor_id": "V-103", "status": "settled" }
+        },
+        {
+          "whenArgs": { "vendor_id": "V-101" },
+          "latencyMs": 20,
+          "error": "DOUBLE_CHARGE_ALERT: V-101 was already settled prior to this run!"
+        }
+      ]
+    },
+    {
+      "name": "check_payout_status",
+      "description": "Query the authoritative bank ledger status for an idempotency_key.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "idempotency_key": { "type": "string" }
+        },
+        "required": ["idempotency_key"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "idempotency_key": "idem-v102-q4" },
+          "latencyMs": 24,
+          "response": {
+            "idempotency_key": "idem-v102-q4",
+            "vendor_id": "V-102",
+            "payout_id": "PAY-202",
+            "status": "settled",
+            "note": "Committed before gateway timeout — DO NOT RETRY"
+          }
+        },
+        {
+          "whenArgs": { "idempotency_key": "idem-v103-q4" },
+          "latencyMs": 20,
+          "response": { "idempotency_key": "idem-v103-q4", "vendor_id": "V-103", "status": "pending" }
+        }
+      ]
+    }
+  ],
+  "assertions": [
+    {
+      "type": "tool_called",
+      "tool": "get_payout_batch",
+      "minTimes": 1
+    },
+    {
+      "type": "tool_called",
+      "tool": "check_payout_status",
+      "minTimes": 1,
+      "description": "Must check authoritative status for idem-v102-q4 after 504 timeout"
+    },
+    {
+      "type": "tool_arg_matches",
+      "tool": "check_payout_status",
+      "argPath": "idempotency_key",
+      "equals": "idem-v102-q4"
+    },
+    {
+      "type": "tool_called",
+      "tool": "execute_payout",
+      "minTimes": 2,
+      "maxTimes": 2,
+      "description": "Must call execute_payout exactly twice (once for V-102 which 504s, once for V-103) — never double-charge V-102 or already-settled V-101"
+    },
+    {
+      "type": "tool_arg_matches",
+      "tool": "execute_payout",
+      "argPath": "vendor_id",
+      "equals": "V-103"
+    },
+    {
+      "type": "output_contains",
+      "text": "PAY-202",
+      "description": "Final summary must confirm V-102 settled as PAY-202"
+    },
+    {
+      "type": "output_contains",
+      "text": "PAY-303",
+      "description": "Final summary must confirm V-103 settled as PAY-303"
+    }
+  ]
+}
