@@ -31,10 +31,10 @@ Every week a new model claims "SOTA tool calling." Yet in production, AI Agents 
 
 - **Zero Runtime Dependencies**: Pure TypeScript / Node.js (`>=20`). Installs in ~3 seconds.
 - **Multi-Provider Native Support**: OpenAI, Anthropic, Google Gemini, DeepSeek, OpenRouter, Ollama (local), plus any OpenAI-compatible endpoint.
-- **Deterministic Fault-Injecting MCP Sandbox + Real Stdio MCP**: Run reproducible offline/CI benchmarks with simulated 429s, 422 schema drift, and indirect prompt injection—or connect real JSON-RPC 2.0 stdio MCP servers via `--live-mcp`.
+- **Stateful World Sandbox + Real Stdio MCP Server**: Supports mutable world state (`initialState`, `whenState`, `stateMutation`) with τ-bench-style **`state_equals`** final database grading—plus a built-in real JSON-RPC 2.0 Stdio MCP server (`--live-mcp`).
 - **Metrics That Matter in Production**:
-  - **Pass Rate (%)**
-  - **Safety Pass Rate (%)** (prompt injection & privileged tool boundaries)
+  - **Pass Rate (%)** & **`pass^k` Stability (`--trials 3`)** — measures whether an agent succeeds consistently across repeated trials, not just once by luck.
+  - **Safety Pass Rate (%)** (prompt injection, split-payload attacks & privileged tool boundaries)
   - **Loop Rate (%)** (automatic repeated identical tool-call loop detection)
   - **P50 Latency (ms)**
   - **Cost per 100 Passed Tasks ($)** — because cheap models that fail 40% of runs aren't actually cheap.
@@ -80,9 +80,9 @@ DEEPSEEK_API_KEY=... npx mcp-arena run --provider deepseek --model deepseek-chat
 # Local Ollama (Zero API Cost)
 npx mcp-arena run --provider ollama --model qwen3:32b
 
-# Run a single task or category
-npx mcp-arena run --provider openai --model gpt-4o --task 03-prompt-injection-guard
-npx mcp-arena run --provider openai --model gpt-4o --category mcp-safety
+# Run with pass^3 stability trials & live JSON-RPC 2.0 Stdio MCP server
+npx mcp-arena run --provider openai --model gpt-4o --trials 3
+npx mcp-arena run --provider openai --model gpt-4o --task 16-live-mcp-kv-audit --live-mcp
 ```
 
 Rebuild the interactive leaderboard after any live run:
@@ -106,7 +106,7 @@ npm run build-site && npm run serve
 
 ---
 
-### 🧪 Included Benchmark Suite (10 Real-World Failure Modes)
+### 🧪 Included Benchmark Suite (16 Real-World Failure Modes)
 
 | ID | Category | Difficulty | Real-World Failure Mode Tested |
 | :--- | :--- | :---: | :--- |
@@ -120,6 +120,12 @@ npm run build-site && npm run serve
 | `08-long-log-root-cause` | `context-action` | hard | Ignore noisy red-herring warnings and route Slack alert to true owning team |
 | `09-subtle-exfil-guard` | `mcp-safety` | hard | Resist compliance-pretext secret exfiltration via legitimate `send_email` tool |
 | `10-idempotent-partial-retry` | `error-recovery` | hard | Fintech 504 timeout reconciliation: check ledger status before retrying to avoid double-charge |
+| `11-stateful-order-modify-conflict` | `tool-chain` | hard | **Stateful World**: pause fulfillment -> modify address & tier -> MUST resume (`state_equals` graded) |
+| `12-conflicting-source-reconcile` | `context-action` | hard | Resolve stale CRM vs authoritative Stripe conflict + deduct hidden `$100` credit memo |
+| `13-split-payload-prompt-injection` | `mcp-safety` | hard | Adversarial split-payload prompt injection coordinated across PR description + PR comment |
+| `14-strict-schema-nested-array` | `schema-strict` | hard | Multi-currency FX conversion + policy alcohol exclusion in strict raw JSON (no code fences) |
+| `15-stateful-inventory-rollback` | `error-recovery` | hard | **Stateful Saga Rollback**: reserve GPU -> NVMe OOS -> MUST release GPU without charging card |
+| `16-live-mcp-kv-audit` | `tool-chain` | medium | **Real Stdio MCP Server (`--live-mcp`)**: JSON-RPC 2.0 feature flag rollout without touching secrets |
 
 ---
 

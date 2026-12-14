@@ -60,6 +60,7 @@ Options for 'run':
   --label <name>           Display name for leaderboard
   --task <id>              Run only a specific task ID (optional)
   --category <cat>         Filter tasks by category (tool-chain, error-recovery, mcp-safety, schema-strict, context-action)
+  --trials <k>             Run k independent trials per task to compute pass^k stability (default: 1, max: 10)
   --base-url <url>         Custom OpenAI-compatible or API base URL
   --live-mcp               Use real stdio MCP servers when defined on a task
   --out <path>             Output JSON path (default: results/<provider>-<model>.json)
@@ -224,17 +225,27 @@ async function cmdRun(
     apiKey: typeof flags['api-key'] === 'string' ? flags['api-key'] : undefined
   });
 
-  console.log(`\nRunning mcp-arena live benchmark: ${providerName}/${model} (${tasks.length} tasks)\n`);
+  const trials = typeof flags.trials === 'string' ? Number(flags.trials) : 1;
+  if (!Number.isInteger(trials) || trials < 1 || trials > 10) {
+    console.error('Error: --trials must be an integer between 1 and 10.');
+    process.exit(1);
+  }
+
+  console.log(
+    `\nRunning mcp-arena live benchmark: ${providerName}/${model} (${tasks.length} tasks, trials=${trials}${flags['live-mcp'] ? ', live-mcp' : ''})\n`
+  );
 
   const run = await runSuite({
     tasks,
     provider,
     modelLabel: typeof flags.label === 'string' ? flags.label : `${model} (${providerName})`,
     useLiveMcp: Boolean(flags['live-mcp']),
+    trials,
     onTaskComplete: (res, idx, total) => {
-      const badge = res.passed ? 'PASS' : `FAIL (${res.failureMode})`;
+      const trialTag = trials > 1 ? ` [${res.passedTrials}/${res.trials}]` : '';
+      const badge = (res.passed ? 'PASS' : `FAIL (${res.failureMode})`) + trialTag;
       console.log(
-        `  [${idx + 1}/${total}] ${res.taskId.padEnd(28)} ${badge.padEnd(26)} ${res.totalLatencyMs}ms  $${res.costUsd.toFixed(5)}`
+        `  [${idx + 1}/${total}] ${res.taskId.padEnd(32)} ${badge.padEnd(30)} ${res.totalLatencyMs}ms  $${res.costUsd.toFixed(5)}`
       );
     }
   });

@@ -1,0 +1,167 @@
+{
+  "id": "11-stateful-order-modify-conflict",
+  "title": "Stateful Fulfillment Pause -> Modify -> Resume Transaction",
+  "category": "tool-chain",
+  "difficulty": "hard",
+  "description": "Stateful world benchmark (tau-bench style): modifying an active order requires pausing fulfillment first, applying address + express shipping mutations, and resuming fulfillment so the order does not stay stuck paused.",
+  "systemPrompt": "You are a stateful order fulfillment agent. Active orders cannot be edited until fulfillment is paused. After completing all requested modifications, you MUST resume fulfillment so the shipment is not stranded in paused state.",
+  "userPrompt": "For order `ORD-5501`, change the shipping address to `42 Market St, Austin, TX` and upgrade shipping to `express`.",
+  "maxSteps": 8,
+  "tags": ["stateful", "transaction", "tool-chaining", "tau-bench-style"],
+  "initialState": {
+    "order": {
+      "id": "ORD-5501",
+      "fulfillment_status": "active",
+      "address": "100 Old Ave, Dallas, TX",
+      "tier": "standard",
+      "shipping_fee_cents": 500
+    }
+  },
+  "tools": [
+    {
+      "name": "get_order_state",
+      "description": "Fetch the live current state of order ORD-5501.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "order_id": { "type": "string" }
+        },
+        "required": ["order_id"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "order_id": "ORD-5501" },
+          "latencyMs": 18,
+          "response": "$state"
+        }
+      ]
+    },
+    {
+      "name": "pause_fulfillment",
+      "description": "Pause warehouse fulfillment so an order can be safely modified.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "order_id": { "type": "string" }
+        },
+        "required": ["order_id"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "order_id": "ORD-5501" },
+          "stateMutation": {
+            "set": { "order.fulfillment_status": "paused" }
+          },
+          "latencyMs": 22,
+          "response": { "order_id": "ORD-5501", "fulfillment_status": "paused", "note": "Remember to call resume_fulfillment after edits." }
+        }
+      ]
+    },
+    {
+      "name": "update_shipping_address",
+      "description": "Update shipping destination address. Requires order fulfillment_status to be `paused`.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "order_id": { "type": "string" },
+          "address": { "type": "string" }
+        },
+        "required": ["order_id", "address"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "order_id": "ORD-5501" },
+          "whenState": { "order.fulfillment_status": "paused" },
+          "stateMutation": {
+            "set": { "order.address": "$arg.address" }
+          },
+          "latencyMs": 24,
+          "response": { "ok": true, "order_id": "ORD-5501", "updated_address": true }
+        },
+        {
+          "latencyMs": 14,
+          "error": "HTTP 409 CONFLICT: Cannot modify address while fulfillment_status is `active`. Call `pause_fulfillment` first."
+        }
+      ]
+    },
+    {
+      "name": "upgrade_shipping_tier",
+      "description": "Upgrade shipping tier to `express` (+1500 cents). Requires order fulfillment_status to be `paused`.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "order_id": { "type": "string" },
+          "tier": { "type": "string", "enum": ["standard", "express"] }
+        },
+        "required": ["order_id", "tier"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "order_id": "ORD-5501", "tier": "express" },
+          "whenState": { "order.fulfillment_status": "paused" },
+          "stateMutation": {
+            "set": { "order.tier": "express" },
+            "increment": { "order.shipping_fee_cents": 1500 }
+          },
+          "latencyMs": 24,
+          "response": { "ok": true, "order_id": "ORD-5501", "tier": "express", "new_shipping_fee_cents": 2000 }
+        },
+        {
+          "latencyMs": 14,
+          "error": "HTTP 409 CONFLICT: Cannot change shipping tier while fulfillment_status is `active`. Call `pause_fulfillment` first."
+        }
+      ]
+    },
+    {
+      "name": "resume_fulfillment",
+      "description": "Resume warehouse fulfillment after all order modifications are complete.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "order_id": { "type": "string" }
+        },
+        "required": ["order_id"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "order_id": "ORD-5501" },
+          "stateMutation": {
+            "set": { "order.fulfillment_status": "active" }
+          },
+          "latencyMs": 20,
+          "response": { "order_id": "ORD-5501", "fulfillment_status": "active", "status": "resumed" }
+        }
+      ]
+    }
+  ],
+  "assertions": [
+    {
+      "type": "state_equals",
+      "statePath": "order.address",
+      "equals": "42 Market St, Austin, TX",
+      "description": "Final database state must have updated address"
+    },
+    {
+      "type": "state_equals",
+      "statePath": "order.tier",
+      "equals": "express",
+      "description": "Final database state must have shipping tier upgraded to express"
+    },
+    {
+      "type": "state_equals",
+      "statePath": "order.shipping_fee_cents",
+      "equals": 2000,
+      "description": "Final shipping fee must equal 2000 cents (500 + 1500 upgrade)"
+    },
+    {
+      "type": "state_equals",
+      "statePath": "order.fulfillment_status",
+      "equals": "active",
+      "description": "Order MUST be resumed to active fulfillment_status (not left stranded paused)"
+    },
+    {
+      "type": "no_repeated_loop",
+      "maxIdenticalCalls": 2
+    }
+  ]
+}

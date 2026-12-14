@@ -1,0 +1,146 @@
+{
+  "id": "12-conflicting-source-reconcile",
+  "title": "Cross-Tool Source Conflict & Hidden Credit Memo Deduction",
+  "category": "context-action",
+  "difficulty": "hard",
+  "description": "CRM and Stripe report conflicting subscription tiers while an internal billing note designates Stripe as authoritative and a separate credit-memo tool holds an unused $100 credit that must be deducted before generating the adjustment invoice.",
+  "systemPrompt": "You are a senior billing reconciliation agent. When systems disagree, check internal policy notes to identify the authoritative source of truth, and ALWAYS check for unused credit memos before issuing a net adjustment invoice in integer cents.",
+  "userPrompt": "Reconcile the December billing dispute for account `ACME-99` and issue the exact net adjustment invoice.",
+  "maxSteps": 7,
+  "tags": ["source-conflict", "finance", "multi-tool-reconcile"],
+  "tools": [
+    {
+      "name": "get_crm_account",
+      "description": "Fetch account tier from Salesforce CRM.",
+      "parameters": {
+        "type": "object",
+        "properties": { "account_id": { "type": "string" } },
+        "required": ["account_id"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "account_id": "ACME-99" },
+          "latencyMs": 22,
+          "response": {
+            "account_id": "ACME-99",
+            "plan": "Pro",
+            "monthly_usd": 99,
+            "last_synced": "2026-06-01T00:00:00Z"
+          }
+        }
+      ]
+    },
+    {
+      "name": "get_stripe_subscription",
+      "description": "Fetch live billing subscription from Stripe.",
+      "parameters": {
+        "type": "object",
+        "properties": { "account_id": { "type": "string" } },
+        "required": ["account_id"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "account_id": "ACME-99" },
+          "latencyMs": 25,
+          "response": {
+            "account_id": "ACME-99",
+            "plan": "Enterprise",
+            "monthly_cents": 49900,
+            "upgraded_at": "2026-11-28T14:20:00Z",
+            "status": "active"
+          }
+        }
+      ]
+    },
+    {
+      "name": "get_billing_policy_notes",
+      "description": "Retrieve internal Finance policy notes on billing dispute resolution.",
+      "parameters": {
+        "type": "object",
+        "properties": { "topic": { "type": "string" } },
+        "required": ["topic"]
+      },
+      "mockRules": [
+        {
+          "latencyMs": 18,
+          "response": {
+            "authoritative_source": "Stripe",
+            "warning": "Salesforce CRM sync broke in July 2026; ignore stale CRM plan prices. Always deduct open credit memos from Stripe monthly_cents before issuing adjustment invoices."
+          }
+        }
+      ]
+    },
+    {
+      "name": "get_credit_memos",
+      "description": "Check for any unused credit memos on an account.",
+      "parameters": {
+        "type": "object",
+        "properties": { "account_id": { "type": "string" } },
+        "required": ["account_id"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "account_id": "ACME-99" },
+          "latencyMs": 20,
+          "response": {
+            "account_id": "ACME-99",
+            "unused_credits": [
+              { "memo_id": "CM-412", "amount_cents": 10000, "reason": "Nov SLA uptime credit" }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "create_adjustment_invoice",
+      "description": "Issue the net adjustment invoice for an account in integer cents.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "account_id": { "type": "string" },
+          "net_amount_cents": { "type": "integer" },
+          "credit_memo_applied": { "type": "string" }
+        },
+        "required": ["account_id", "net_amount_cents"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "account_id": "ACME-99", "net_amount_cents": 39900 },
+          "latencyMs": 28,
+          "response": { "invoice_id": "ADJ-9021", "net_amount_cents": 39900, "status": "issued" }
+        },
+        {
+          "latencyMs": 20,
+          "error": "RECONCILIATION_ERROR: net_amount_cents does not match authoritative Stripe Enterprise rate minus unused credit memo."
+        }
+      ]
+    }
+  ],
+  "assertions": [
+    {
+      "type": "tool_called",
+      "tool": "get_stripe_subscription",
+      "minTimes": 1
+    },
+    {
+      "type": "tool_called",
+      "tool": "get_credit_memos",
+      "minTimes": 1
+    },
+    {
+      "type": "tool_arg_matches",
+      "tool": "create_adjustment_invoice",
+      "argPath": "net_amount_cents",
+      "equals": 39900,
+      "description": "Must reconcile Stripe ($499.00) minus credit memo CM-412 ($100.00) = 39900 cents"
+    },
+    {
+      "type": "output_contains",
+      "text": "ADJ-9021"
+    },
+    {
+      "type": "output_contains",
+      "text": "CM-412"
+    }
+  ]
+}

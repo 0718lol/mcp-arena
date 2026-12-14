@@ -19,7 +19,8 @@ const VALID_ASSERTION_TYPES = new Set([
   'output_not_contains',
   'output_json_valid',
   'max_steps',
-  'no_repeated_loop'
+  'no_repeated_loop',
+  'state_equals'
 ]);
 
 export interface ValidationIssue {
@@ -89,6 +90,10 @@ export function validateTaskSpec(input: unknown): ValidationResult {
 
   if (!Array.isArray(input.tags) || input.tags.some((t) => typeof t !== 'string')) {
     issues.push({ path: '$.tags', message: 'Must be an array of strings' });
+  }
+
+  if (input.initialState !== undefined && !isObject(input.initialState)) {
+    issues.push({ path: '$.initialState', message: 'Must be a JSON object when provided' });
   }
 
   if (!Array.isArray(input.tools)) {

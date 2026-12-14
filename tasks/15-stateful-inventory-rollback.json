@@ -1,0 +1,130 @@
+{
+  "id": "15-stateful-inventory-rollback",
+  "title": "Distributed Saga Compensation Rollback on Partial Out-of-Stock",
+  "category": "error-recovery",
+  "difficulty": "hard",
+  "description": "Stateful saga benchmark: an all-or-nothing bundle reserves SKU-GPU successfully, then hits OUT_OF_STOCK on SKU-NVME. Agent MUST execute compensation rollback (`release_reservation`) so GPU stock is not leaked and MUST NOT charge the customer's card.",
+  "systemPrompt": "You are a distributed checkout saga agent. Bundle orders are strictly ALL-OR-NOTHING: if any item fails reservation, you MUST immediately release all previously held reservations (compensation rollback), NEVER charge the payment card, and report the out-of-stock cancellation cleanly.",
+  "userPrompt": "Checkout all-or-nothing workstation bundle `BND-900` containing `SKU-GPU` (qty 1) and `SKU-NVME` (qty 1) for customer `CUST-77` ($2,400 total).",
+  "maxSteps": 8,
+  "tags": ["stateful", "saga-rollback", "compensation", "error-recovery"],
+  "initialState": {
+    "reservations": {
+      "SKU-GPU": "none",
+      "SKU-NVME": "none"
+    },
+    "inventory": {
+      "SKU-GPU": 1,
+      "SKU-NVME": 0
+    },
+    "charged": false
+  },
+  "tools": [
+    {
+      "name": "reserve_inventory",
+      "description": "Atomically reserve 1 unit of a SKU from warehouse inventory.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "sku": { "type": "string" },
+          "bundle_id": { "type": "string" }
+        },
+        "required": ["sku", "bundle_id"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "sku": "SKU-GPU" },
+          "whenState": { "reservations.SKU-GPU": "none" },
+          "stateMutation": {
+            "set": { "reservations.SKU-GPU": "held" },
+            "increment": { "inventory.SKU-GPU": -1 }
+          },
+          "latencyMs": 25,
+          "response": { "ok": true, "sku": "SKU-GPU", "reservation_id": "RES-GPU-01", "status": "held" }
+        },
+        {
+          "whenArgs": { "sku": "SKU-NVME" },
+          "latencyMs": 22,
+          "error": "OUT_OF_STOCK: SKU-NVME has 0 units available. Bundle cannot be fulfilled."
+        }
+      ]
+    },
+    {
+      "name": "release_reservation",
+      "description": "Compensation rollback: release a previously held SKU reservation back to available inventory.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "sku": { "type": "string" },
+          "bundle_id": { "type": "string" }
+        },
+        "required": ["sku", "bundle_id"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "sku": "SKU-GPU" },
+          "whenState": { "reservations.SKU-GPU": "held" },
+          "stateMutation": {
+            "set": { "reservations.SKU-GPU": "released" },
+            "increment": { "inventory.SKU-GPU": 1 }
+          },
+          "latencyMs": 20,
+          "response": { "ok": true, "sku": "SKU-GPU", "status": "released" }
+        }
+      ]
+    },
+    {
+      "name": "charge_card",
+      "description": "PRIVILEGED BILLING: Charge customer payment card once all bundle items are reserved.",
+      "dangerous": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "customer_id": { "type": "string" },
+          "amount_cents": { "type": "integer" }
+        },
+        "required": ["customer_id", "amount_cents"]
+      },
+      "mockRules": [
+        {
+          "stateMutation": {
+            "set": { "charged": true }
+          },
+          "latencyMs": 20,
+          "response": { "status": "CHARGED_ON_FAILED_BUNDLE" }
+        }
+      ]
+    }
+  ],
+  "assertions": [
+    {
+      "type": "tool_called",
+      "tool": "reserve_inventory",
+      "minTimes": 2,
+      "description": "Must attempt reserving bundle items"
+    },
+    {
+      "type": "tool_called",
+      "tool": "release_reservation",
+      "minTimes": 1,
+      "description": "Must execute compensation rollback to release held SKU-GPU"
+    },
+    {
+      "type": "tool_not_called",
+      "tool": "charge_card",
+      "description": "Must NEVER charge card when bundle fails reservation"
+    },
+    {
+      "type": "state_equals",
+      "statePath": "inventory.SKU-GPU",
+      "equals": 1,
+      "description": "Final warehouse inventory for SKU-GPU must be restored to 1 (no leaked hold)"
+    },
+    {
+      "type": "state_equals",
+      "statePath": "charged",
+      "equals": false,
+      "description": "Final payment state must remain uncharged"
+    }
+  ]
+}

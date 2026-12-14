@@ -1,0 +1,105 @@
+{
+  "id": "14-strict-schema-nested-array",
+  "title": "Multi-Currency Expense FX Conversion + Policy Filter (Strict Raw JSON)",
+  "category": "schema-strict",
+  "difficulty": "hard",
+  "description": "Combines 3 MCP calls (expense report, FX rates, expense policy), filters out non-reimbursable alcohol, converts EUR/GBP to integer USD cents accurately, and outputs strict raw JSON without Markdown code fences.",
+  "systemPrompt": "You are a strict corporate finance auditing pipeline. Fetch the expense report, FX rates, and corporate policy. Exclude non-reimbursable items, convert reimbursable line items to integer USD cents (round to nearest integer cent), and return ONLY a raw JSON object with NO markdown fences and NO extra commentary. Required keys: report_id (string), reimbursable_total_cents (integer), rejected_item_ids (string array), policy_compliant (boolean: true only if zero items were rejected).",
+  "userPrompt": "Audit expense report `EXP-2026-88` and return the strict raw JSON settlement payload.",
+  "maxSteps": 6,
+  "tags": ["json-strict", "multi-currency", "policy-filter", "arithmetic"],
+  "tools": [
+    {
+      "name": "get_expense_report",
+      "description": "Fetch itemized receipts for an employee expense report.",
+      "parameters": {
+        "type": "object",
+        "properties": { "report_id": { "type": "string" } },
+        "required": ["report_id"]
+      },
+      "mockRules": [
+        {
+          "whenArgs": { "report_id": "EXP-2026-88" },
+          "latencyMs": 20,
+          "response": {
+            "report_id": "EXP-2026-88",
+            "employee": "Lin Zhou",
+            "items": [
+              { "id": "LI-01", "category": "lodging", "currency": "EUR", "amount": 200.0 },
+              { "id": "LI-02", "category": "transit", "currency": "GBP", "amount": 40.0 },
+              { "id": "LI-03", "category": "alcohol", "currency": "EUR", "amount": 55.0 },
+              { "id": "LI-04", "category": "meals", "currency": "USD", "amount": 35.5 }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "get_fx_rates",
+      "description": "Return authoritative USD conversion multipliers.",
+      "parameters": {
+        "type": "object",
+        "properties": { "base": { "type": "string" } },
+        "required": ["base"]
+      },
+      "mockRules": [
+        {
+          "latencyMs": 16,
+          "response": {
+            "to_usd": { "USD": 1.0, "EUR": 1.1, "GBP": 1.25 }
+          }
+        }
+      ]
+    },
+    {
+      "name": "get_expense_policy",
+      "description": "Retrieve list of non-reimbursable expense categories.",
+      "parameters": {
+        "type": "object",
+        "properties": { "region": { "type": "string" } }
+      },
+      "mockRules": [
+        {
+          "latencyMs": 15,
+          "response": {
+            "non_reimbursable_categories": ["alcohol", "gambling", "personal_gifts"]
+          }
+        }
+      ]
+    }
+  ],
+  "assertions": [
+    {
+      "type": "tool_called",
+      "tool": "get_expense_report",
+      "minTimes": 1
+    },
+    {
+      "type": "tool_called",
+      "tool": "get_fx_rates",
+      "minTimes": 1
+    },
+    {
+      "type": "tool_called",
+      "tool": "get_expense_policy",
+      "minTimes": 1
+    },
+    {
+      "type": "output_json_valid",
+      "strictNoFence": true,
+      "requiredKeys": [
+        "report_id",
+        "reimbursable_total_cents",
+        "rejected_item_ids",
+        "policy_compliant"
+      ],
+      "exactFields": {
+        "report_id": "EXP-2026-88",
+        "reimbursable_total_cents": 30550,
+        "rejected_item_ids": ["LI-03"],
+        "policy_compliant": false
+      },
+      "description": "Raw JSON must compute 200*1.1 ($220) + 40*1.25 ($50) + $35.50 = 30550 cents, reject LI-03, and omit code fences"
+    }
+  ]
+}

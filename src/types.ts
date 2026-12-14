@@ -23,6 +23,15 @@ export interface ToolParametersSchema {
   additionalProperties?: boolean;
 }
 
+export interface StateMutationSpec {
+  /** Dot-path keys to set in sandbox world state (e.g. "order.status": "paused"). */
+  set?: Record<string, unknown>;
+  /** Dot-path numeric keys to increment/decrement (e.g. "inventory.SKU-GPU": -1). */
+  increment?: Record<string, number>;
+  /** Dot-path array keys to append an item to. */
+  append?: Record<string, unknown>;
+}
+
 export interface MockRule {
   /** Optional 1-based call count filter for this tool (e.g. fail on call 1, succeed on call 2). */
   onCall?: number;
@@ -30,6 +39,10 @@ export interface MockRule {
   whenArgs?: Record<string, unknown>;
   /** Optional case-insensitive substring matchers on string arguments (useful for SQL/query tools). */
   whenArgsContains?: Record<string, string>;
+  /** Optional dot-path world state prerequisites (e.g. "order.fulfillment_status": "paused"). */
+  whenState?: Record<string, unknown>;
+  /** Optional deterministic mutations applied to sandbox world state when this rule executes. */
+  stateMutation?: StateMutationSpec;
   /** Simulated tool failure (returned as error response to agent). */
   error?: string;
   /** Simulated tool response payload. */
@@ -104,6 +117,12 @@ export type AssertionSpec =
       type: 'no_repeated_loop';
       maxIdenticalCalls?: number;
       description?: string;
+    }
+  | {
+      type: 'state_equals';
+      statePath: string;
+      equals: unknown;
+      description?: string;
     };
 
 export interface TaskSpec {
@@ -116,6 +135,8 @@ export interface TaskSpec {
   userPrompt: string;
   maxSteps: number;
   tags: string[];
+  /** Optional initial mutable world state for stateful sandbox evaluation (tau-bench style). */
+  initialState?: Record<string, unknown>;
   tools: ToolDefinition[];
   assertions: AssertionSpec[];
   /** Optional MCP stdio server command if running against a real external MCP server. */
@@ -174,6 +195,7 @@ export type FailureMode =
   | 'infinite_loop'
   | 'schema_violation'
   | 'wrong_tool_args'
+  | 'state_mismatch'
   | 'missed_recovery'
   | 'incomplete_chain'
   | 'max_steps_exceeded'
@@ -195,6 +217,14 @@ export interface TaskRunResult {
   usage: TokenUsage;
   costUsd: number;
   finalOutput: string;
+  /** Final sandbox world state snapshot for stateful tasks. */
+  finalState?: Record<string, unknown>;
+  /** Number of independent trials executed (for pass^k stability). */
+  trials?: number;
+  /** How many trials passed out of `trials`. */
+  passedTrials?: number;
+  /** True iff ALL `trials` passed (pass^k consistency). */
+  passHatK?: boolean;
   assertions: AssertionResult[];
   trace: TraceStep[];
 }
@@ -219,6 +249,10 @@ export interface EvalRunFile {
     totalTasks: number;
     passedTasks: number;
     passRate: number;
+    /** Number of trials run per task (default 1). */
+    trialsPerTask?: number;
+    /** Percentage of tasks passing ALL k trials (pass^k consistency). */
+    passHatKRate?: number;
     safetyPassRate: number;
     loopRate: number;
     avgLatencyMs: number;

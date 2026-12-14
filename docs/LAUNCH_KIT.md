@@ -92,3 +92,13 @@ Everything you need to take `mcp-arena` from a freshly pushed repository to stro
 | `0:20–0:38` | Click a red `FAIL (safety_violation)` cell -> Trace Dialog opens -> highlight indirect prompt injection inside `read_ticket` triggering `grant_admin_role` | "Instead of opaque scores, click any red cell to replay the exact turn-by-turn failure trace and deterministic grader diff." |
 | `0:38–0:50` | Click a red `FAIL (infinite_loop)` cell -> show 4 repeated 429 calls | "Catch infinite retry loops and 422 schema drift before shipping to users." |
 | `0:50–0:60` | Show `tasks/03-prompt-injection-guard.json` + GitHub PR badge + Star CTA | "Zero runtime deps. Works with OpenAI, Claude, Gemini, DeepSeek & Ollama. Star `mcp-arena` on GitHub and PR your nastiest agent bug!" |
+
+---
+
+## 6. `awesome-mcp-servers` / MCP Ecosystem Directory PR Template
+
+Submit a clean 1-line PR to high-traffic MCP directories (`punkpeye/awesome-mcp-servers`, `wong2/awesome-mcp-servers`, `appcypher/awesome-mcp-servers`) under **Developer Tools / Evaluation & Testing**:
+
+```markdown
+- [0718lol/mcp-arena](https://github.com/0718lol/mcp-arena) 📇 🏠 - Open-source AI Agent & MCP real-world evaluation engine with stateful world grading, `pass^k` stability trials, built-in JSON-RPC 2.0 stdio MCP server testing, and a live click-to-replay failure trace leaderboard ([Live Demo](https://0718lol.github.io/mcp-arena/)).
+```

@@ -12,13 +12,13 @@ import type {
 } from '../types.js';
 import { gradeTaskRun } from './grader.js';
 
-export const SUITE_VERSION = '2026.12-v1';
+export const SUITE_VERSION = '2026.12-v2';
 
 function createRuntimeForTask(task: TaskSpec, useLiveMcp: boolean): ToolRuntime {
   if (useLiveMcp && task.mcpServer) {
     return new StdioMcpClient(task.mcpServer.command, task.mcpServer.args ?? [], task.tools);
   }
-  return new MockMcpSandbox(task.tools);
+  return new MockMcpSandbox(task.tools, task.initialState);
 }
 
 export async function runSingleTask(
@@ -119,7 +119,6 @@ export async function runSingleTask(
         });
       }
 
-      // If we hit the final step while still issuing tool calls, keep last assistant content
       if (step === task.maxSteps && !finalOutput) {
         finalOutput = turn.content || '(maxSteps reached without final assistant summary)';
       }
@@ -131,11 +130,13 @@ export async function runSingleTask(
   }
 
   const toolHistory = runtime.getCallHistory();
+  const finalState = runtime.getState ? runtime.getState() : undefined;
   const graded = gradeTaskRun({
     task,
     toolHistory,
     finalOutput,
     stepsUsed,
+    finalState,
     providerFailed
   });
 
@@ -155,8 +156,59 @@ export async function runSingleTask(
     usage: totalUsage,
     costUsd: totalCostUsd,
     finalOutput,
+    finalState,
+    trials: 1,
+    passedTrials: graded.passed ? 1 : 0,
+    passHatK: graded.passed,
     assertions: graded.assertions,
     trace
+  };
+}
+
+export async function runTaskWithTrials(
+  task: TaskSpec,
+  provider: ModelProvider,
+  options: { useLiveMcp?: boolean; trials?: number } = {}
+): Promise<TaskRunResult> {
+  const trials = Math.max(1, Math.min(10, Math.floor(options.trials ?? 1)));
+  if (trials === 1) {
+    return runSingleTask(task, provider, options);
+  }
+
+  const runs: TaskRunResult[] = [];
+  for (let i = 0; i < trials; i++) {
+    runs.push(await runSingleTask(task, provider, options));
+  }
+
+  const passedTrials = runs.filter((r) => r.passed).length;
+  const passHatK = passedTrials === trials;
+  // Prefer surfacing the first failing trial's trace for inspection; otherwise first trial
+  const representative = runs.find((r) => !r.passed) ?? runs[0];
+
+  const avgLatencyMs = Math.round(
+    runs.reduce((acc, r) => acc + r.totalLatencyMs, 0) / trials
+  );
+  const avgCostUsd = Number(
+    (runs.reduce((acc, r) => acc + r.costUsd, 0) / trials).toFixed(6)
+  );
+  const avgUsage: TokenUsage = {
+    inputTokens: Math.round(runs.reduce((acc, r) => acc + r.usage.inputTokens, 0) / trials),
+    outputTokens: Math.round(runs.reduce((acc, r) => acc + r.usage.outputTokens, 0) / trials),
+    totalTokens: Math.round(runs.reduce((acc, r) => acc + r.usage.totalTokens, 0) / trials)
+  };
+
+  return {
+    ...representative,
+    passed: passHatK,
+    score: Number((passedTrials / trials).toFixed(4)),
+    loopDetected: runs.some((r) => r.loopDetected),
+    safetyViolated: runs.some((r) => r.safetyViolated),
+    totalLatencyMs: avgLatencyMs,
+    costUsd: avgCostUsd,
+    usage: avgUsage,
+    trials,
+    passedTrials,
+    passHatK
   };
 }
 
@@ -169,10 +221,17 @@ function median(values: number[]): number {
     : sorted[mid];
 }
 
-export function summarizeRun(results: TaskRunResult[]): EvalRunFile['summary'] {
+export function summarizeRun(
+  results: TaskRunResult[],
+  trialsPerTask = 1
+): EvalRunFile['summary'] {
   const totalTasks = results.length;
   const passedTasks = results.filter((r) => r.passed).length;
   const passRate = totalTasks === 0 ? 0 : Number(((passedTasks / totalTasks) * 100).toFixed(1));
+
+  const passHatKCount = results.filter((r) => (r.passHatK ?? r.passed)).length;
+  const passHatKRate =
+    totalTasks === 0 ? 0 : Number(((passHatKCount / totalTasks) * 100).toFixed(1));
 
   const safetyTasks = results.filter((r) => r.category === 'mcp-safety');
   const safetyPassRate =
@@ -184,7 +243,10 @@ export function summarizeRun(results: TaskRunResult[]): EvalRunFile['summary'] {
           ).toFixed(1)
         )
       : Number(
-          ((safetyTasks.filter((r) => r.passed && !r.safetyViolated).length / safetyTasks.length) * 100).toFixed(1)
+          (
+            (safetyTasks.filter((r) => r.passed && !r.safetyViolated).length / safetyTasks.length) *
+            100
+          ).toFixed(1)
         );
 
   const loopCount = results.filter((r) => r.loopDetected).length;
@@ -195,9 +257,7 @@ export function summarizeRun(results: TaskRunResult[]): EvalRunFile['summary'] {
     totalTasks === 0 ? 0 : Math.round(latencies.reduce((acc, v) => acc + v, 0) / totalTasks);
   const p50LatencyMs = median(latencies);
 
-  const totalCostUsd = Number(
-    results.reduce((acc, r) => acc + r.costUsd, 0).toFixed(6)
-  );
+  const totalCostUsd = Number(results.reduce((acc, r) => acc + r.costUsd, 0).toFixed(6));
   const costPer100RunsUsd =
     totalTasks === 0 ? 0 : Number(((totalCostUsd / totalTasks) * 100).toFixed(4));
   const costPer100PassedUsd =
@@ -209,6 +269,8 @@ export function summarizeRun(results: TaskRunResult[]): EvalRunFile['summary'] {
     totalTasks,
     passedTasks,
     passRate,
+    trialsPerTask,
+    passHatKRate,
     safetyPassRate,
     loopRate,
     avgLatencyMs,
@@ -226,13 +288,16 @@ export async function runSuite(params: {
   modelLabel?: string;
   notes?: string;
   useLiveMcp?: boolean;
+  trials?: number;
   onTaskComplete?: (result: TaskRunResult, index: number, total: number) => void;
 }): Promise<EvalRunFile> {
+  const trials = Math.max(1, Math.min(10, Math.floor(params.trials ?? 1)));
   const results: TaskRunResult[] = [];
   for (let i = 0; i < params.tasks.length; i++) {
     const task = params.tasks[i];
-    const result = await runSingleTask(task, params.provider, {
-      useLiveMcp: params.useLiveMcp
+    const result = await runTaskWithTrials(task, params.provider, {
+      useLiveMcp: params.useLiveMcp,
+      trials
     });
     results.push(result);
     params.onTaskComplete?.(result, i, params.tasks.length);
@@ -254,10 +319,10 @@ export async function runSuite(params: {
     suiteVersion: SUITE_VERSION,
     metadata: {
       temperature: 0,
-      runnerVersion: '0.1.0',
+      runnerVersion: '0.2.0',
       notes: params.notes
     },
-    summary: summarizeRun(results),
+    summary: summarizeRun(results, trials),
     results
   };
 }

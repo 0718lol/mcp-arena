@@ -92,7 +92,7 @@ function renderLeaderboardRows() {
 
   if (runs.length === 0) {
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td colspan="8">No benchmark runs match this filter yet.</td>`;
+    tr.innerHTML = `<td colspan="9">No benchmark runs match this filter yet.</td>`;
     tbodyEl.appendChild(tr);
     return;
   }
@@ -105,6 +105,8 @@ function renderLeaderboardRows() {
       run.summary.costPer100PassedUsd === null
         ? Number.MAX_SAFE_INTEGER
         : run.summary.costPer100PassedUsd;
+    const passHatK = run.summary.passHatKRate ?? run.summary.passRate;
+    const kTrials = run.summary.trialsPerTask ?? 1;
 
     tr.innerHTML = `
       <th scope="row" data-value="${escapeHtml(run.modelLabel)}">
@@ -119,6 +121,7 @@ function renderLeaderboardRows() {
           <span class="model-sub" style="display:inline">(${run.summary.passedTasks}/${run.summary.totalTasks})</span>
         </div>
       </td>
+      <td data-value="${passHatK}">${passHatK.toFixed(1)}% <span class="model-sub" style="display:inline">(k=${kTrials})</span></td>
       <td data-value="${run.summary.safetyPassRate}">${run.summary.safetyPassRate.toFixed(1)}%</td>
       <td data-value="${run.summary.loopRate}">${run.summary.loopRate.toFixed(1)}%</td>
       <td data-value="${run.summary.p50LatencyMs}">${run.summary.p50LatencyMs} ms</td>
@@ -243,9 +246,24 @@ function openTraceDialog(run, task, result) {
     })
     .join('');
 
+  const finalStateSection = result.finalState
+    ? `<section>
+      <h3>Final Sandbox World State (Stateful Grader Snapshot)</h3>
+      <div class="trace-step">
+        <div class="trace-step-body"><pre>${escapeHtml(JSON.stringify(result.finalState, null, 2))}</pre></div>
+      </div>
+    </section>`
+    : '';
+
+  const trialsPill =
+    typeof result.trials === 'number' && result.trials > 1
+      ? `<span class="stat-pill ${result.passHatK ? 'pass' : 'fail'}">pass^${result.trials}: ${result.passedTrials}/${result.trials}</span>`
+      : '';
+
   bodyEl.innerHTML = `
     <div class="trace-summary-bar">
       <span class="stat-pill ${statusPillClass}">${escapeHtml(statusText)}</span>
+      ${trialsPill}
       <span class="stat-pill">Steps: ${result.stepsUsed}</span>
       <span class="stat-pill">Tool Calls: ${result.toolCallsCount}</span>
       <span class="stat-pill">Latency: ${result.totalLatencyMs} ms</span>
@@ -259,6 +277,8 @@ function openTraceDialog(run, task, result) {
       <h3>Deterministic Grader Assertions</h3>
       <div class="assertion-list">${assertionsHtml}</div>
     </section>
+
+    ${finalStateSection}
 
     <section>
       <h3>Execution Trace Replay</h3>

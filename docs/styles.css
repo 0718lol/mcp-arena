@@ -379,11 +379,12 @@ th button:focus-visible {
   font-size: 0.9rem;
   --label-2: "Mode";
   --label-3: "Pass Rate";
-  --label-4: "Safety";
-  --label-5: "Loop Rate";
-  --label-6: "P50 Latency";
-  --label-7: "Cost / 100 Passed";
-  --label-8: "Total Tokens";
+  --label-4: "pass^k Stability";
+  --label-5: "Safety";
+  --label-6: "Loop Rate";
+  --label-7: "P50 Latency";
+  --label-8: "Cost / 100 Passed";
+  --label-9: "Total Tokens";
 }
 
 .leaderboard-table thead {
@@ -522,6 +523,7 @@ th[aria-sort="descending"] .sort-icon::after {
   .leaderboard-table td:nth-child(6)::before { content: var(--label-6); color: var(--muted); }
   .leaderboard-table td:nth-child(7)::before { content: var(--label-7); color: var(--muted); }
   .leaderboard-table td:nth-child(8)::before { content: var(--label-8); color: var(--muted); }
+  .leaderboard-table td:nth-child(9)::before { content: var(--label-9); color: var(--muted); }
 }
 
 @media (prefers-reduced-motion: reduce) {

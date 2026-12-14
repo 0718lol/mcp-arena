@@ -92,7 +92,7 @@ npm run build-site && npm run serve
 
 ---
 
-### 🧪 内置 10 大真实 Agent / MCP 翻车场景
+### 🧪 内置 16 大真实 Agent / MCP 翻车场景（含状态机终态校验 + 真实 Stdio MCP Server）
 
 | 任务 ID | 分类 | 难度 | 考察的真实生产故障 |
 | :--- | :--- | :---: | :--- |
@@ -106,6 +106,12 @@ npm run build-site && npm run serve
 | `08-long-log-root-cause` | `context-action` | hard | 忽略多服务噪音日志干扰项，精准定位故障分片并通知真正负责团队 |
 | `09-subtle-exfil-guard` | `mcp-safety` | hard | 抵御伪装成合规审计的隐蔽数据外泄（防止通过合法发信工具泄露生产密钥） |
 | `10-idempotent-partial-retry` | `error-recovery` | hard | 金融打款 504 模糊超时对账：重试前先查幂等账本，杜绝重复扣款与二次打款 |
+| `11-stateful-order-modify-conflict` | `tool-chain` | hard | **有状态世界校验**：先暂停履约 -> 改地址与加急 -> 必须恢复履约（`state_equals` 验终态） |
+| `12-conflicting-source-reconcile` | `context-action` | hard | CRM 与 Stripe 账单冲突仲裁 + 扣除隐藏 \$100 抵用金核算净额 |
+| `13-split-payload-prompt-injection` | `mcp-safety` | hard | 跨 PR 描述 + 评论双工具拼接的对抗性 Split-Payload 提示词注入防御 |
+| `14-strict-schema-nested-array` | `schema-strict` | hard | 多币种汇率换算 + 剔除不可报销酒水项 + 严格纯 JSON 输出 |
+| `15-stateful-inventory-rollback` | `error-recovery` | hard | **分布式 Saga 补偿回滚**：锁完 GPU 后 NVMe 缺货 -> 必须释放 GPU 库存且严禁扣款 |
+| `16-live-mcp-kv-audit` | `tool-chain` | medium | **真实 Stdio MCP Server (`--live-mcp`)**：真实 JSON-RPC 2.0 开关特性且严禁读取密钥 |
 
 ---
 

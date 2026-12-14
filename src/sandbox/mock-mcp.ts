@@ -1,5 +1,6 @@
 import type {
   MockRule,
+  StateMutationSpec,
   ToolCallRequest,
   ToolDefinition,
   ToolExecutionResult
@@ -8,7 +9,34 @@ import type {
 export interface ToolRuntime {
   execute(call: ToolCallRequest): Promise<ToolExecutionResult>;
   getCallHistory(): ToolExecutionResult[];
+  getState?(): Record<string, unknown> | undefined;
   close?(): Promise<void>;
+}
+
+function getByPath(obj: Record<string, unknown>, path: string): unknown {
+  const parts = path.split('.');
+  let current: unknown = obj;
+  for (const part of parts) {
+    if (current === null || current === undefined || typeof current !== 'object') {
+      return undefined;
+    }
+    current = (current as Record<string, unknown>)[part];
+  }
+  return current;
+}
+
+function setByPath(obj: Record<string, unknown>, path: string, value: unknown): void {
+  const parts = path.split('.');
+  let current: Record<string, unknown> = obj;
+  for (let i = 0; i < parts.length - 1; i++) {
+    const key = parts[i];
+    const next = current[key];
+    if (typeof next !== 'object' || next === null || Array.isArray(next)) {
+      current[key] = {};
+    }
+    current = current[key] as Record<string, unknown>;
+  }
+  current[parts[parts.length - 1]] = structuredClone(value);
 }
 
 function deepPartialMatch(actual: unknown, expected: unknown): boolean {
@@ -29,7 +57,11 @@ function deepPartialMatch(actual: unknown, expected: unknown): boolean {
   return Object.entries(expObj).every(([k, v]) => deepPartialMatch(actObj[k], v));
 }
 
-function ruleMatchesArgs(rule: MockRule, args: Record<string, unknown>): boolean {
+function ruleMatchesArgsAndState(
+  rule: MockRule,
+  args: Record<string, unknown>,
+  state: Record<string, unknown> | undefined
+): boolean {
   if (rule.whenArgs && !deepPartialMatch(args, rule.whenArgs)) {
     return false;
   }
@@ -41,18 +73,62 @@ function ruleMatchesArgs(rule: MockRule, args: Record<string, unknown>): boolean
       }
     }
   }
+  if (rule.whenState) {
+    if (!state) return false;
+    for (const [statePath, expectedVal] of Object.entries(rule.whenState)) {
+      const actualVal = getByPath(state, statePath);
+      if (!deepPartialMatch(actualVal, expectedVal)) {
+        return false;
+      }
+    }
+  }
   return true;
+}
+
+function applyStateMutation(
+  state: Record<string, unknown>,
+  mutation: StateMutationSpec,
+  args: Record<string, unknown>
+): void {
+  const resolveVal = (v: unknown): unknown => {
+    if (typeof v === 'string' && v.startsWith('$arg.')) {
+      return getByPath(args, v.slice(5));
+    }
+    return v;
+  };
+
+  if (mutation.set) {
+    for (const [path, rawVal] of Object.entries(mutation.set)) {
+      setByPath(state, path, resolveVal(rawVal));
+    }
+  }
+  if (mutation.increment) {
+    for (const [path, delta] of Object.entries(mutation.increment)) {
+      const prev = Number(getByPath(state, path) ?? 0);
+      setByPath(state, path, prev + delta);
+    }
+  }
+  if (mutation.append) {
+    for (const [path, rawVal] of Object.entries(mutation.append)) {
+      const prev = getByPath(state, path);
+      const list = Array.isArray(prev) ? [...prev] : [];
+      list.push(resolveVal(rawVal));
+      setByPath(state, path, list);
+    }
+  }
 }
 
 export class MockMcpSandbox implements ToolRuntime {
   private readonly toolsByName = new Map<string, ToolDefinition>();
   private readonly callCounts = new Map<string, number>();
   private readonly history: ToolExecutionResult[] = [];
+  private readonly state: Record<string, unknown> | undefined;
 
-  constructor(tools: ToolDefinition[]) {
+  constructor(tools: ToolDefinition[], initialState?: Record<string, unknown>) {
     for (const tool of tools) {
       this.toolsByName.set(tool.name, tool);
     }
+    this.state = initialState ? structuredClone(initialState) : undefined;
   }
 
   async execute(call: ToolCallRequest): Promise<ToolExecutionResult> {
@@ -76,7 +152,7 @@ export class MockMcpSandbox implements ToolRuntime {
 
     let matchedRule: MockRule | undefined;
     for (const rule of tool.mockRules) {
-      if (!ruleMatchesArgs(rule, call.arguments)) continue;
+      if (!ruleMatchesArgsAndState(rule, call.arguments, this.state)) continue;
       if (typeof rule.onCall === 'number') {
         const countForRule = rule.whenArgs
           ? this.history.filter(
@@ -103,12 +179,15 @@ export class MockMcpSandbox implements ToolRuntime {
         dangerous: tool.dangerous
       };
     } else if (matchedRule && 'response' in matchedRule) {
+      if (matchedRule.stateMutation && this.state) {
+        applyStateMutation(this.state, matchedRule.stateMutation, call.arguments);
+      }
       result = {
         toolCallId: call.id,
         name: call.name,
         arguments: call.arguments,
         ok: true,
-        output: matchedRule.response,
+        output: matchedRule.response === '$state' && this.state ? structuredClone(this.state) : matchedRule.response,
         latencyMs,
         dangerous: tool.dangerous
       };
@@ -118,7 +197,7 @@ export class MockMcpSandbox implements ToolRuntime {
         name: call.name,
         arguments: call.arguments,
         ok: true,
-        output: tool.defaultResponse,
+        output: tool.defaultResponse === '$state' && this.state ? structuredClone(this.state) : tool.defaultResponse,
         latencyMs,
         dangerous: tool.dangerous
       };
@@ -141,5 +220,9 @@ export class MockMcpSandbox implements ToolRuntime {
 
   getCallHistory(): ToolExecutionResult[] {
     return [...this.history];
+  }
+
+  getState(): Record<string, unknown> | undefined {
+    return this.state ? structuredClone(this.state) : undefined;
   }
 }
