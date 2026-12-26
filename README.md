@@ -64,25 +64,29 @@ npm run serve
 
 ### 🔥 Run Against Real Models (Live API / Local Ollama)
 
+> **Security note:** Run the locally built CLI (`node dist/cli.js`) from a clone of this repo (or `npx @0718lol/mcp-arena` once published on npm). Do **not** run unscoped `npx mcp-arena` — that npm package name belongs to an unrelated third-party project.
+
 ```bash
+npm run build
+
 # OpenAI
-OPENAI_API_KEY=sk-... npx mcp-arena run --provider openai --model gpt-4o
+OPENAI_API_KEY=sk-... node dist/cli.js run --provider openai --model gpt-4o
 
 # Anthropic
-ANTHROPIC_API_KEY=... npx mcp-arena run --provider anthropic --model claude-sonnet-4-5
+ANTHROPIC_API_KEY=... node dist/cli.js run --provider anthropic --model claude-sonnet-4-5
 
 # Google Gemini
-GEMINI_API_KEY=... npx mcp-arena run --provider gemini --model gemini-2.5-pro
+GEMINI_API_KEY=... node dist/cli.js run --provider gemini --model gemini-2.5-pro
 
 # DeepSeek
-DEEPSEEK_API_KEY=... npx mcp-arena run --provider deepseek --model deepseek-chat
+DEEPSEEK_API_KEY=... node dist/cli.js run --provider deepseek --model deepseek-chat
 
 # Local Ollama (Zero API Cost)
-npx mcp-arena run --provider ollama --model qwen3:32b
+node dist/cli.js run --provider ollama --model qwen3:32b
 
 # Run with pass^3 stability trials & live JSON-RPC 2.0 Stdio MCP server
-npx mcp-arena run --provider openai --model gpt-4o --trials 3
-npx mcp-arena run --provider openai --model gpt-4o --task 16-live-mcp-kv-audit --live-mcp
+node dist/cli.js run --provider openai --model gpt-4o --trials 3
+node dist/cli.js run --provider openai --model gpt-4o --task 16-live-mcp-kv-audit --live-mcp
 ```
 
 Rebuild the interactive leaderboard after any live run:
@@ -132,7 +136,7 @@ npm run build-site && npm run serve
 ### 🤝 Contribute a Task or Live Model Run
 
 - **Add a benchmark task**: Drop a JSON file into `tasks/`, run `npm run validate`, open a PR.
-- **Benchmark a new model**: Run `mcp-arena run --provider ... --model ...`, commit `results/*.json`, open a PR.
+- **Benchmark a new model**: Run `npm run build && node dist/cli.js run --provider ... --model ...`, commit `results/*.json`, open a PR.
 - Merging to `main` automatically deploys the updated leaderboard to GitHub Pages via `.github/workflows/pages.yml`.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the full 3-minute guide.

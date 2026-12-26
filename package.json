@@ -1,9 +1,20 @@
 {
-  "name": "mcp-arena",
+  "name": "@0718lol/mcp-arena",
   "version": "0.2.0",
   "description": "Open-source AI Agent & MCP real-world evaluation engine and live trace-replayable leaderboard",
   "license": "MIT",
   "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/0718lol/mcp-arena.git"
+  },
+  "homepage": "https://0718lol.github.io/mcp-arena/",
+  "bugs": {
+    "url": "https://github.com/0718lol/mcp-arena/issues"
+  },
   "bin": {
     "mcp-arena": "./dist/cli.js"
   },
@@ -16,7 +27,10 @@
   "files": [
     "dist",
     "tasks",
-    "docs",
+    "docs/index.html",
+    "docs/app.js",
+    "docs/styles.css",
+    "docs/data",
     "README.md",
     "LICENSE"
   ],
@@ -26,7 +40,8 @@
     "validate": "npm run build && node dist/cli.js validate",
     "eval:demo": "npm run build && node dist/cli.js demo",
     "build-site": "npm run build && node dist/cli.js build-site",
-    "serve": "npm run build && node dist/cli.js serve"
+    "serve": "npm run build && node dist/cli.js serve",
+    "prepublishOnly": "npm run build && npm test"
   },
   "keywords": [
     "ai-agent",
