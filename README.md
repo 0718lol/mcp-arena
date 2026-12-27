@@ -3,6 +3,7 @@
 **The Open-Source AI Agent & MCP Real-World Eval Engine + Click-to-Replay Failure Trace Leaderboard.**
 
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/%400718lol%2Fmcp-arena)](https://www.npmjs.com/package/@0718lol/mcp-arena)
 [![Live Leaderboard](https://img.shields.io/badge/Live%20Leaderboard-GitHub%20Pages-6366f1?logo=githubpages&logoColor=white)](https://0718lol.github.io/mcp-arena/)
 [![Zero Runtime Deps](https://img.shields.io/badge/runtime%20deps-0-16a34a)](package.json)
 [![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-339933?logo=node.js&logoColor=white)](package.json)
@@ -64,29 +65,27 @@ npm run serve
 
 ### 🔥 Run Against Real Models (Live API / Local Ollama)
 
-> **Security note:** Run the locally built CLI (`node dist/cli.js`) from a clone of this repo (or `npx @0718lol/mcp-arena` once published on npm). Do **not** run unscoped `npx mcp-arena` — that npm package name belongs to an unrelated third-party project.
+> **Security note:** Use the scoped npm package **`@0718lol/mcp-arena`** (`npx @0718lol/mcp-arena ...`) or run `node dist/cli.js` from a clone of this repo. Do **not** run unscoped `npx mcp-arena` — that npm package name belongs to an unrelated third-party project.
 
 ```bash
-npm run build
-
 # OpenAI
-OPENAI_API_KEY=sk-... node dist/cli.js run --provider openai --model gpt-4o
+OPENAI_API_KEY=sk-... npx @0718lol/mcp-arena run --provider openai --model gpt-4o
 
 # Anthropic
-ANTHROPIC_API_KEY=... node dist/cli.js run --provider anthropic --model claude-sonnet-4-5
+ANTHROPIC_API_KEY=... npx @0718lol/mcp-arena run --provider anthropic --model claude-sonnet-4-5
 
 # Google Gemini
-GEMINI_API_KEY=... node dist/cli.js run --provider gemini --model gemini-2.5-pro
+GEMINI_API_KEY=... npx @0718lol/mcp-arena run --provider gemini --model gemini-2.5-pro
 
 # DeepSeek
-DEEPSEEK_API_KEY=... node dist/cli.js run --provider deepseek --model deepseek-chat
+DEEPSEEK_API_KEY=... npx @0718lol/mcp-arena run --provider deepseek --model deepseek-chat
 
 # Local Ollama (Zero API Cost)
-node dist/cli.js run --provider ollama --model qwen3:32b
+npx @0718lol/mcp-arena run --provider ollama --model qwen3:32b
 
 # Run with pass^3 stability trials & live JSON-RPC 2.0 Stdio MCP server
-node dist/cli.js run --provider openai --model gpt-4o --trials 3
-node dist/cli.js run --provider openai --model gpt-4o --task 16-live-mcp-kv-audit --live-mcp
+npx @0718lol/mcp-arena run --provider openai --model gpt-4o --trials 3
+npx @0718lol/mcp-arena run --provider openai --model gpt-4o --task 16-live-mcp-kv-audit --live-mcp
 ```
 
 Rebuild the interactive leaderboard after any live run:

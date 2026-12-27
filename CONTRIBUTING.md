@@ -24,25 +24,23 @@ Add a single declarative JSON file to `tasks/` (e.g., `tasks/09-stripe-idempoten
 
 Have an API key or local GPU running Ollama/vLLM? Contribute a live benchmark run:
 
-> **Security note:** Run the locally built CLI (`node dist/cli.js`) from this repo clone. Do not run unscoped `npx mcp-arena` — that npm package name belongs to an unrelated third-party project.
+> **Security note:** Use the scoped npm package **`@0718lol/mcp-arena`** (`npx @0718lol/mcp-arena ...`) or run `node dist/cli.js` from this repo clone. Do not run unscoped `npx mcp-arena` — that npm package name belongs to an unrelated third-party project.
 
 ```bash
-npm run build
-
 # Example: OpenAI
-OPENAI_API_KEY=sk-... node dist/cli.js run --provider openai --model gpt-4o
+OPENAI_API_KEY=sk-... npx @0718lol/mcp-arena run --provider openai --model gpt-4o
 
 # Example: Anthropic
-ANTHROPIC_API_KEY=... node dist/cli.js run --provider anthropic --model claude-sonnet-4-5
+ANTHROPIC_API_KEY=... npx @0718lol/mcp-arena run --provider anthropic --model claude-sonnet-4-5
 
 # Example: Google Gemini
-GEMINI_API_KEY=... node dist/cli.js run --provider gemini --model gemini-2.5-pro
+GEMINI_API_KEY=... npx @0718lol/mcp-arena run --provider gemini --model gemini-2.5-pro
 
 # Example: DeepSeek
-DEEPSEEK_API_KEY=... node dist/cli.js run --provider deepseek --model deepseek-chat
+DEEPSEEK_API_KEY=... npx @0718lol/mcp-arena run --provider deepseek --model deepseek-chat
 
 # Example: Local Ollama
-node dist/cli.js run --provider ollama --model qwen3:32b
+npx @0718lol/mcp-arena run --provider ollama --model qwen3:32b
 ```
 
 Then validate and rebuild the leaderboard:

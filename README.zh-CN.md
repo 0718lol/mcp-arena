@@ -56,25 +56,23 @@ npm run serve
 
 ### 🔥 跑真实模型（Live API / 本地 Ollama）
 
-> **安全提示**：请直接运行本仓库构建后的本地入口 `node dist/cli.js`（npm 正式发布后可使用 `npx @0718lol/mcp-arena`）。**不要**直接执行无前缀的 `npx mcp-arena`，该 npm 包名属于无关第三方项目。
+> **安全提示**：请使用本仓库正式发布的 scoped npm 包 **`@0718lol/mcp-arena`**（或本地构建后的 `node dist/cli.js`）。**不要**执行无前缀的 `npx mcp-arena`，该 npm 包名属于无关第三方项目。
 
 ```bash
-npm run build
-
 # OpenAI
-OPENAI_API_KEY=sk-... node dist/cli.js run --provider openai --model gpt-4o
+OPENAI_API_KEY=sk-... npx @0718lol/mcp-arena run --provider openai --model gpt-4o
 
 # Anthropic
-ANTHROPIC_API_KEY=... node dist/cli.js run --provider anthropic --model claude-sonnet-4-5
+ANTHROPIC_API_KEY=... npx @0718lol/mcp-arena run --provider anthropic --model claude-sonnet-4-5
 
 # Google Gemini
-GEMINI_API_KEY=... node dist/cli.js run --provider gemini --model gemini-2.5-pro
+GEMINI_API_KEY=... npx @0718lol/mcp-arena run --provider gemini --model gemini-2.5-pro
 
 # DeepSeek
-DEEPSEEK_API_KEY=... node dist/cli.js run --provider deepseek --model deepseek-chat
+DEEPSEEK_API_KEY=... npx @0718lol/mcp-arena run --provider deepseek --model deepseek-chat
 
 # 本地 Ollama（零 API 成本）
-node dist/cli.js run --provider ollama --model qwen3:32b
+npx @0718lol/mcp-arena run --provider ollama --model qwen3:32b
 ```
 
 跑完后重新生成静态榜单并预览：
